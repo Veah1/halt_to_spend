@@ -1,8 +1,8 @@
 // =========================================================================
 // ROOTED — SUPABASE + GITHUB READY SCRIPT.LOG.JS
 // =========================================================================
-const SUPABASE_URL = 'https://ewusvjnpttqwjtdlrgtz.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_ETEFERlUS6cfvsmfWjSPsg_K-GeTt6y';
+const SUPABASE_URL = 'https://fcnnymmrfhfxyowidqzq.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_4rgB27hDgMt5Ezg_huJiyg_79oJ6Lu7';
 
 const supabaseClient = window.supabase
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY)
@@ -207,6 +207,18 @@ function loadState() {
   }
 }
 
+const LOCAL_ACCOUNTS_KEY = 'pvs_local_accounts_v1';
+function loadLocalAccounts() {
+  try { return JSON.parse(localStorage.getItem(LOCAL_ACCOUNTS_KEY) || '{}'); } catch (e) { return {}; }
+}
+function saveLocalAccount(email, data) {
+  try {
+    const all = loadLocalAccounts();
+    all[email] = { ...(all[email] || {}), ...data, updatedAt: new Date().toISOString() };
+    localStorage.setItem(LOCAL_ACCOUNTS_KEY, JSON.stringify(all));
+  } catch (e) {}
+}
+
 function saveState() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
 }
@@ -241,6 +253,15 @@ async function syncUserFromSupabase() {
         lastTested: profile.updated_at ? new Date(profile.updated_at).toLocaleDateString() : 'Synced'
       };
     }
+    const { data: ordersData } = await supabaseClient
+      .from('orders')
+      .select('*')
+      .eq('user_id', u.id)
+      .order('created_at', { ascending: false });
+    if (Array.isArray(ordersData)) {
+      state.orders = ordersData;
+    }
+
     saveState();
     render();
   } catch (err) {
@@ -249,7 +270,17 @@ async function syncUserFromSupabase() {
 }
 
 async function saveProfileToSupabase() {
-  if (!supabaseClient || !state.currentUser) return;
+  if (state.currentUser && state.currentUser.email) {
+    saveLocalAccount(state.currentUser.email, {
+      name: state.currentUser.name,
+      purchasedRegular: !!state.currentUser.purchasedRegular,
+      purchasedExclusive: !!state.currentUser.purchasedExclusive,
+      testProfile: state.testProfile,
+      orders: state.orders || [],
+      savedProductIds: state.savedProductIds || []
+    });
+  }
+  if (!supabaseClient || !state.currentUser || state.currentUser.isLocalFallback) return;
   try {
     await supabaseClient.from('hair_profiles').upsert({
       user_id: state.currentUser.id,
@@ -428,8 +459,12 @@ function updateChrome() {
   document.getElementById('headerAuthText').textContent = state.currentUser ? `Hi, ${state.currentUser.name}` : 'Log In';
   document.getElementById('sidebarProfileSummary').textContent = `Type ${state.testProfile.hairType} · ${state.testProfile.porosity} Porosity`;
 
+  const acctSideBtn = document.getElementById('sidebarAccountBtn');
+  if (acctSideBtn) { acctSideBtn.style.display = state.currentUser ? 'flex' : 'none'; acctSideBtn.classList.toggle('hidden', !state.currentUser); }
+
   const titles = {
     home: 'Rooted · Home',
+    account: 'My Account Home',
     groups: `${findGroupByType(state.selectedTypeCode).name}`,
     catalog: `Essentials · ${state.activeCategory === 'all' ? 'All Products' : state.activeCategory}`,
     product: `Rooted · ${(PRODUCTS.find(x => x.id === state.selectedProductId) || PRODUCTS[0]).name}`,
@@ -795,10 +830,134 @@ function renderAiAssistant() {
   `;
 }
 
+function renderAccountHome() {
+  if (!state.currentUser) return renderAuth('login');
+  const u = state.currentUser;
+  const p = state.testProfile;
+  const group = findGroupByType(p.hairType);
+  const regAccess = hasRegularAccess();
+  const exclAccess = hasExclusiveAccess();
+  const orders = Array.isArray(state.orders) ? state.orders : [];
+  const savedProducts = PRODUCTS.filter(prod => state.savedProductIds.includes(prod.id));
+
+  return `
+    <div class="space-y-6 fade-in">
+      <section class="rounded-3xl bg-gradient-to-br from-[#0F0D12] via-[#1E1924] to-[#2C2214] text-white p-6 md:p-7 border border-royalGold/40 shadow-md">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <div class="w-14 h-14 rounded-2xl bg-royalGold text-obsidian font-extrabold text-2xl flex items-center justify-center shrink-0 shadow-sm">${u.name.charAt(0).toUpperCase()}</div>
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-goldBright">Rooted Member Account</span>
+              <h1 class="text-2xl font-extrabold mt-0.5">Welcome, ${u.name}</h1>
+              <p class="text-xs text-stone-300 mt-0.5">${u.email}</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-3 py-1.5 rounded-full text-xs font-bold border ${exclAccess ? 'bg-royalGold text-obsidian border-goldBright' : regAccess ? 'bg-velvet text-goldBright border-royalGold/50' : 'bg-velvet text-stone-300 border-white/20'}">
+              ${exclAccess ? '👑 Exclusive Set Unlocked' : regAccess ? '✓ Regular Set Unlocked' : 'Standard Member'}
+            </span>
+            <button id="logoutBtn" type="button" class="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/20 transition tap-target">Log Out</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-white rounded-3xl p-5 md:p-6 border border-borderGold shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-extrabold text-obsidian">My Saved Hair Profile &amp; Test Results</h2>
+            <p class="text-xs text-stone-500">Synced to your account · Last updated: ${p.lastTested || 'Saved'}</p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="acctRetakeTestBtn" type="button" class="px-3.5 py-2 rounded-xl bg-ivory border border-borderGold text-xs font-semibold text-obsidian hover:bg-goldSoft transition tap-target">Update Hair Test</button>
+            <button id="acctViewResultsBtn" type="button" class="px-3.5 py-2 rounded-xl bg-obsidian text-goldBright text-xs font-semibold hover:bg-velvet transition tap-target">My Kit Results</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <button id="acctGoHairGroupBtn" type="button" class="text-left p-3.5 rounded-2xl bg-goldSoft/80 border border-borderGold hover:border-royalGold transition">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-royalGold">Hair Type</div>
+            <div class="text-lg font-extrabold text-obsidian mt-0.5">Type ${p.hairType}</div>
+            <div class="text-[11px] text-stone-600 underline mt-0.5">${group.shortName} →</div>
+          </button>
+          <div class="p-3.5 rounded-2xl bg-ivory border border-borderGold">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-stone-500">Porosity</div>
+            <div class="text-base font-bold text-obsidian mt-0.5">${p.porosity}</div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-ivory border border-borderGold">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-stone-500">Scalp State</div>
+            <div class="text-base font-bold text-obsidian mt-0.5">${p.scalp}</div>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-ivory border border-borderGold">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-stone-500">Primary Goal</div>
+            <div class="text-xs font-bold text-obsidian mt-1 leading-snug">${p.goal}</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="bg-white rounded-3xl p-5 md:p-6 border border-borderGold shadow-sm space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-extrabold text-obsidian">Past Orders (${orders.length})</h2>
+            <p class="text-xs text-stone-500">Your Rooted product and test kit order history</p>
+          </div>
+          <button id="acctShopBtn" type="button" class="text-xs font-bold text-royalGold hover:underline tap-target">Shop Essentials →</button>
+        </div>
+        ${orders.length === 0 ? `
+          <div class="p-6 rounded-2xl bg-ivory border border-borderGold text-center space-y-2">
+            <p class="text-sm font-semibold text-obsidian">No past orders yet.</p>
+            <p class="text-xs text-stone-500">When you purchase a hair care set or individual bottle, your order history will be saved here.</p>
+            <button id="acctBrowsePackagesBtn" type="button" class="mt-2 px-4 py-2.5 rounded-xl bg-obsidian text-goldBright text-xs font-semibold tap-target">Explore Whole-Set Packages</button>
+          </div>
+        ` : `
+          <div class="space-y-3">
+            ${orders.map((ord, idx) => {
+              const items = Array.isArray(ord.items) ? ord.items : [];
+              const dateStr = ord.created_at ? new Date(ord.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recent';
+              return `
+                <div class="p-4 rounded-2xl bg-ivory border border-borderGold space-y-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-borderGold/70 pb-2">
+                    <div class="flex items-center gap-2">
+                      <span class="px-2.5 py-0.5 rounded-full bg-obsidian text-goldBright text-[10px] font-bold">Order #${orders.length - idx}</span>
+                      <span class="text-xs font-medium text-stone-600">${dateStr}</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">Confirmed</span>
+                      <span class="text-sm font-extrabold text-obsidian">$${ord.total_amount}.00</span>
+                    </div>
+                  </div>
+                  <ul class="space-y-1 text-xs text-stone-700">
+                    ${items.map(it => `<li class="flex items-center justify-between"><span>${it.qty || 1}× <strong>${it.name}</strong></span><span class="text-stone-500">$${(it.price || 0) * (it.qty || 1)}</span></li>`).join('')}
+                  </ul>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </section>
+
+      <section class="bg-white rounded-3xl p-5 md:p-6 border border-borderGold shadow-sm space-y-3">
+        <h2 class="text-lg font-extrabold text-obsidian">Saved Favorites (${savedProducts.length})</h2>
+        ${savedProducts.length === 0 ? `<p class="text-xs text-stone-500">Tap the heart icon on any product to save it here for quick reorders.</p>` : `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${savedProducts.map(prod => `
+              <div class="p-3 rounded-2xl bg-ivory border border-borderGold flex items-center justify-between gap-3">
+                <button data-inspect-catalog="${prod.id}" type="button" class="text-left flex-1 min-w-0">
+                  <div class="text-[10px] font-bold uppercase text-royalGold">${prod.category}</div>
+                  <div class="font-bold text-xs text-obsidian truncate">${prod.name}</div>
+                </button>
+                <button data-add-catalog="${prod.id}" type="button" class="px-3 py-1.5 rounded-lg bg-obsidian text-goldBright text-xs font-semibold shrink-0">Add · $${prod.price}</button>
+              </div>
+            `).join('')}
+          </div>
+        `}
+      </section>
+    </div>
+  `;
+}
+
 function renderAuth(mode) {
   const isLogin = mode === 'login';
   if (state.currentUser) {
-    return `<div class="max-w-md mx-auto bg-white rounded-3xl p-6 border border-borderGold shadow-sm space-y-4 fade-in"><div class="flex items-center gap-3"><div class="w-12 h-12 rounded-2xl bg-obsidian text-goldBright font-bold text-lg flex items-center justify-center">${state.currentUser.name.charAt(0).toUpperCase()}</div><div><h1 class="text-xl font-extrabold text-obsidian">${state.currentUser.name}</h1><p class="text-xs text-stone-500">${state.currentUser.email}</p></div></div><div class="flex gap-2"><button id="goPackagesFromAcctBtn" type="button" class="flex-1 py-3 rounded-xl bg-obsidian text-goldBright text-sm font-semibold tap-target">View Packages</button><button id="logoutBtn" type="button" class="px-4 py-3 rounded-xl bg-goldSoft text-obsidian text-sm font-semibold tap-target">Log Out</button></div></div>`;
+    return renderAccountHome();
   }
   return `
     <div class="max-w-md mx-auto bg-white rounded-3xl p-6 border border-borderGold shadow-sm fade-in">
@@ -840,6 +999,7 @@ function render() {
   else if (state.activePage === 'kits') main.innerHTML = renderKits();
   else if (state.activePage === 'exclusive') main.innerHTML = renderExclusive();
   else if (state.activePage === 'ai') main.innerHTML = renderAiAssistant();
+  else if (state.activePage === 'account') main.innerHTML = renderAccountHome();
   else if (state.activePage === 'login') main.innerHTML = renderAuth('login');
   else if (state.activePage === 'signup') main.innerHTML = renderAuth('signup');
   else if (state.activePage === 'bag') main.innerHTML = renderBag();
@@ -952,21 +1112,69 @@ function bindDynamicEvents() {
       const email = document.getElementById('authEmail').value.trim().toLowerCase();
       const password = document.getElementById('authPassword').value;
       const nameInput = document.getElementById('authName');
-      if (!supabaseClient) { showToast('Supabase client unavailable'); return; }
+      const isNetworkErr = (msg) => /fetch|network|failed/i.test(msg || '');
 
       if (nameInput) {
         const name = nameInput.value.trim();
-        const { data, error } = await supabaseClient.auth.signUp({ email, password, options: { data: { full_name: name } } });
-        if (error) { showToast(error.message); return; }
-        state.currentUser = { id: data.user?.id || 'pending', name, email, purchasedRegular: false, purchasedExclusive: false };
+        let usedFallback = !supabaseClient;
+        let userId = 'local-' + Date.now();
+        if (supabaseClient && !state.currentUser?.isLocalFallback) {
+          try {
+            const { data, error } = await supabaseClient.auth.signUp({ email, password, options: { data: { full_name: name } } });
+            if (error) {
+              if (isNetworkErr(error.message)) usedFallback = true;
+              else { showToast(error.message); return; }
+            } else if (data?.user) {
+              userId = data.user.id;
+            }
+          } catch (err) {
+            if (isNetworkErr(err.message)) usedFallback = true;
+            else { showToast(err.message || 'Sign up failed'); return; }
+          }
+        }
+        state.currentUser = { id: userId, name, email, purchasedRegular: false, purchasedExclusive: false, isLocalFallback: usedFallback };
+        saveLocalAccount(email, { name, password, purchasedRegular: false, purchasedExclusive: false, testProfile: state.testProfile, orders: [], savedProductIds: [] });
         await saveProfileToSupabase();
-        saveState(); showToast('Account created! Check email if verification is enabled.'); navigate('kits');
+        saveState();
+        showToast(usedFallback ? 'Account created & saved locally!' : 'Account created! Welcome to your Rooted Account.');
+        navigate('account');
       } else {
-        const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
-        if (error) { showToast(error.message); return; }
-        state.currentUser = { id: data.user.id, email: data.user.email, name: data.user.user_metadata?.full_name || email.split('@')[0], purchasedRegular: false, purchasedExclusive: false };
-        await syncUserFromSupabase();
-        showToast('Logged in!'); navigate('exclusive');
+        let usedFallback = !supabaseClient;
+        let supaUser = null;
+        if (supabaseClient && !state.currentUser?.isLocalFallback) {
+          try {
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+            if (error) {
+              if (isNetworkErr(error.message)) usedFallback = true;
+              else { showToast(error.message); return; }
+            } else if (data?.user) {
+              supaUser = data.user;
+            }
+          } catch (err) {
+            if (isNetworkErr(err.message)) usedFallback = true;
+            else { showToast(err.message || 'Log in failed'); return; }
+          }
+        }
+        if (supaUser && !usedFallback) {
+          state.currentUser = { id: supaUser.id, email: supaUser.email, name: supaUser.user_metadata?.full_name || email.split('@')[0], purchasedRegular: false, purchasedExclusive: false };
+          await syncUserFromSupabase();
+          showToast('Logged in!');
+          navigate('account');
+        } else {
+          const localAll = loadLocalAccounts();
+          const saved = localAll[email];
+          if (!saved || (saved.password && saved.password !== password)) {
+            showToast(usedFallback ? 'No local account found for that email/password yet — please Sign Up first.' : 'Invalid login credentials.');
+            return;
+          }
+          state.currentUser = { id: 'local-' + email, email, name: saved.name || email.split('@')[0], purchasedRegular: !!saved.purchasedRegular, purchasedExclusive: !!saved.purchasedExclusive, isLocalFallback: true };
+          if (saved.testProfile) state.testProfile = saved.testProfile;
+          if (Array.isArray(saved.orders)) state.orders = saved.orders;
+          if (Array.isArray(saved.savedProductIds)) state.savedProductIds = saved.savedProductIds;
+          saveState();
+          showToast('Logged in (local account synced)!');
+          navigate('account');
+        }
       }
     };
   }
@@ -974,10 +1182,18 @@ function bindDynamicEvents() {
   const logoutBtn = document.getElementById('logoutBtn');
   if (logoutBtn) logoutBtn.onclick = async () => {
     if (supabaseClient) await supabaseClient.auth.signOut();
-    state.currentUser = null; saveState(); showToast('Logged out'); navigate('home');
+    state.currentUser = null; state.orders = []; saveState(); showToast('Logged out'); navigate('home');
   };
-  const goPackagesAcct = document.getElementById('goPackagesFromAcctBtn');
-  if (goPackagesAcct) goPackagesAcct.onclick = () => navigate('kits');
+  const acctRetake = document.getElementById('acctRetakeTestBtn');
+  if (acctRetake) acctRetake.onclick = () => navigate('kits');
+  const acctResults = document.getElementById('acctViewResultsBtn');
+  if (acctResults) acctResults.onclick = () => navigate('exclusive');
+  const acctGroup = document.getElementById('acctGoHairGroupBtn');
+  if (acctGroup) acctGroup.onclick = () => { const g = findGroupByType(state.testProfile.hairType); navigate('groups', { groupId: g.id, typeCode: state.testProfile.hairType, groupSubTab: 'products' }); };
+  const acctShop = document.getElementById('acctShopBtn');
+  if (acctShop) acctShop.onclick = () => navigate('catalog', { category: 'all' });
+  const acctBrowsePkg = document.getElementById('acctBrowsePackagesBtn');
+  if (acctBrowsePkg) acctBrowsePkg.onclick = () => navigate('kits');
 
   const bagGoLogin = document.getElementById('bagGoLoginBtn');
   if (bagGoLogin) bagGoLogin.onclick = () => navigate('login');
@@ -993,9 +1209,13 @@ function bindDynamicEvents() {
       if (boughtReg) state.currentUser.purchasedRegular = true;
       if (boughtExcl) state.currentUser.purchasedExclusive = true;
       const total = state.cart.reduce((s, i) => s + i.price * i.qty, 0);
-      if (supabaseClient) {
-        await supabaseClient.from('orders').insert({ user_id: state.currentUser.id, items: state.cart, total_amount: total });
+      const localOrder = { id: 'ord-' + Date.now(), created_at: new Date().toISOString(), items: structuredClone(state.cart), total_amount: total };
+      if (supabaseClient && !state.currentUser?.isLocalFallback) {
+        const { data: insertedOrder } = await supabaseClient.from('orders').insert({ user_id: state.currentUser.id, items: state.cart, total_amount: total }).select().maybeSingle();
+        state.orders = [insertedOrder || localOrder, ...(state.orders || [])];
         await saveProfileToSupabase();
+      } else {
+        state.orders = [localOrder, ...(state.orders || [])];
       }
       state.cart = []; saveState();
       showToast(boughtExcl || boughtReg ? 'Purchase complete! Results unlocked.' : 'Order placed!');
@@ -1006,7 +1226,7 @@ function bindDynamicEvents() {
 
 document.getElementById('brandBtn').onclick = () => navigate('home');
 document.getElementById('headerBagBtn').onclick = () => navigate('bag');
-document.getElementById('headerAuthBtn').onclick = () => navigate('login');
+document.getElementById('headerAuthBtn').onclick = () => navigate(state.currentUser ? 'account' : 'login');
 document.getElementById('headerAiBtn').onclick = () => navigate('ai');
 document.getElementById('openSidebarBtn').onclick = openSidebar;
 document.getElementById('closeSidebarBtn').onclick = closeSidebar;
