@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.46.1/dist/umd/supabase.min.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -61,6 +61,9 @@
           <nav class="space-y-1" aria-label="Main navigation">
             <button data-nav="home" class="side-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition">
               <i data-lucide="home" class="w-4 h-4 shrink-0"></i><span>Home</span>
+            </button>
+            <button id="sidebarAccountBtn" data-nav="account" style="display: none;" class="side-nav-btn hidden w-full items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+              <i data-lucide="user-circle" class="w-4 h-4 shrink-0 text-goldBright"></i><span>My Account</span>
             </button>
             <button data-nav="kits" class="side-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition">
               <i data-lucide="package" class="w-4 h-4 shrink-0"></i><span>Whole-Set Packages</span>
