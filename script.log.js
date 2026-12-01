@@ -1248,3 +1248,24 @@ document.querySelectorAll('[data-side-group]').forEach(btn => {
 
 render();
 syncUserFromSupabase();
+// =========================================================================
+// AI API FETCH HANDLER
+// =========================================================================
+async function fetchAiResponse(prompt, userProfile) {
+  const response = await fetch('https://fcnnymmrfhfxyowidqzq.supabase.co/functions/v1/ai-chat', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer sb_publishable_4rgB27hDgMt5Ezg_huJiyg_79oJ6Lu7',
+      'apikey': 'sb_publishable_4rgB27hDgMt5Ezg_huJiyg_79oJ6Lu7'
+    },
+    body: JSON.stringify({ prompt, userProfile })
+  });
+
+  if (!response.ok) {
+    throw new Error('Network response was not ok');
+  }
+
+  const data = await response.json();
+  return data.reply;
+}
