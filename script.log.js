@@ -1118,7 +1118,7 @@ function bindDynamicEvents() {
       const email = document.getElementById('authEmail').value.trim().toLowerCase();
       const password = document.getElementById('authPassword').value;
       const nameInput = document.getElementById('authName');
-      const isNetworkErr = (msg) => /fetch|network|failed/i.test(msg || '');
+      const isNetworkErr = (msg) => /fetch|network|failed|rate limit|email rate/i.test(msg || '');
 
       if (nameInput) {
         const name = nameInput.value.trim();
