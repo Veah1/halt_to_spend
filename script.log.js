@@ -258,8 +258,14 @@ async function syncUserFromSupabase() {
       .select('*')
       .eq('user_id', u.id)
       .order('created_at', { ascending: false });
-    if (Array.isArray(ordersData)) {
+    const localSaved = loadLocalAccounts()[u.email.toLowerCase()];
+    if (Array.isArray(ordersData) && ordersData.length > 0) {
       state.orders = ordersData;
+    } else if (localSaved && Array.isArray(localSaved.orders)) {
+      state.orders = localSaved.orders;
+    }
+    if (localSaved && Array.isArray(localSaved.savedProductIds)) {
+      state.savedProductIds = localSaved.savedProductIds;
     }
 
     saveState();
@@ -324,7 +330,7 @@ function toggleSaveProduct(productId) {
   const idx = state.savedProductIds.indexOf(productId);
   if (idx >= 0) { state.savedProductIds.splice(idx, 1); showToast('Removed from saved'); }
   else { state.savedProductIds.push(productId); showToast('Saved to your hair profile'); }
-  saveState(); render();
+  saveState(); saveProfileToSupabase(); render();
 }
 
 function openProductModal(product, groupLabel) {
@@ -966,7 +972,7 @@ function renderAuth(mode) {
       <p class="text-xs text-stone-500 mt-1">Connected to Supabase Auth &amp; Database</p>
       <form id="authForm" class="space-y-3.5 mt-4">
         ${!isLogin ? `<div><label for="authName" class="block text-xs font-bold uppercase text-stone-500 mb-1">Full Name</label><input id="authName" type="text" required placeholder="e.g. Jordan Taylor" class="w-full p-3 rounded-xl bg-ivory border border-borderGold text-sm" /></div>` : ''}
-        <div><label for="authEmail" class="block text-xs font-bold uppercase text-stone-500 mb-1">Email</label><input id="authEmail" type="email" required placeholder="you@example.com" class="w-full p-3 rounded-xl bg-ivory border border-borderGold text-sm" /></div>
+        <div><label for="authEmail" class="block text-xs font-bold uppercase text-stone-500 mb-1">Email</label><input id="authEmail" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com" class="w-full p-3 rounded-xl bg-ivory border border-borderGold text-sm" /></div>
         <div><label for="authPassword" class="block text-xs font-bold uppercase text-stone-500 mb-1">Password</label><input id="authPassword" type="password" required minlength="6" placeholder="Minimum 6 characters" class="w-full p-3 rounded-xl bg-ivory border border-borderGold text-sm" /></div>
         <button type="submit" class="w-full py-3.5 rounded-xl bg-obsidian text-goldBright font-semibold text-sm tap-target">${isLogin ? 'Log In' : 'Create Account'}</button>
       </form>
@@ -1122,7 +1128,7 @@ function bindDynamicEvents() {
           try {
             const { data, error } = await supabaseClient.auth.signUp({ email, password, options: { data: { full_name: name } } });
             if (error) {
-              if (isNetworkErr(error.message)) usedFallback = true;
+              if (isNetworkErr(error.message) || /confirm/i.test(error.message || '')) usedFallback = true;
               else { showToast(error.message); return; }
             } else if (data?.user) {
               userId = data.user.id;
@@ -1181,8 +1187,9 @@ function bindDynamicEvents() {
 
   const logoutBtn = document.getElementById('logoutBtn');
   if (logoutBtn) logoutBtn.onclick = async () => {
-    if (supabaseClient) await supabaseClient.auth.signOut();
-    state.currentUser = null; state.orders = []; saveState(); showToast('Logged out'); navigate('home');
+    await saveProfileToSupabase();
+    try { if (supabaseClient) await supabaseClient.auth.signOut(); } catch (e) {}
+    state.currentUser = null; state.orders = []; state.savedProductIds = []; saveState(); showToast('Logged out'); navigate('home');
   };
   const acctRetake = document.getElementById('acctRetakeTestBtn');
   if (acctRetake) acctRetake.onclick = () => navigate('kits');
