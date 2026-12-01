@@ -1249,7 +1249,7 @@ document.querySelectorAll('[data-side-group]').forEach(btn => {
 render();
 syncUserFromSupabase();
 // =========================================================================
-// AI API FETCH HANDLER
+// ROOTED LIVE AI CHAT CONNECTOR (Auto-initialized)
 // =========================================================================
 async function fetchAiResponse(prompt, userProfile) {
   const response = await fetch('https://fcnnymmrfhfxyowidqzq.supabase.co/functions/v1/ai-chat', {
@@ -1269,3 +1269,51 @@ async function fetchAiResponse(prompt, userProfile) {
   const data = await response.json();
   return data.reply;
 }
+
+// Automatically bind to your chat box and Ask button on load
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    const chatInput = document.querySelector('input[placeholder*="Ask any question"]') || document.getElementById('chatInput');
+    const askButton = document.querySelector('#askBtn') || Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Ask') || b.querySelector('svg'));
+
+    if (chatInput && askButton) {
+      // Replace click behavior with live AI call
+      const newAskButton = askButton.cloneNode(true);
+      askButton.parentNode.replaceChild(newAskButton, askButton);
+
+      newAskButton.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const promptText = chatInput.value.trim();
+        if (!promptText) return;
+
+        const userProfile = state.userProfile || { type: '3B', porosity: 'Medium' };
+        
+        // Find chat container to append messages
+        const chatContainer = document.querySelector('.space-y-4, .overflow-y-auto') || chatInput.closest('div');
+
+        // Add user bubble
+        const userBubble = document.createElement('div');
+        userBubble.className = 'flex justify-end mb-3';
+        userBubble.innerHTML = `<div class="bg-amber-900 text-white px-4 py-2 rounded-2xl max-w-xs text-sm">${promptText}</div>`;
+        if (chatContainer) chatContainer.appendChild(userBubble);
+        chatInput.value = '';
+
+        // Add loading bubble
+        const aiBubble = document.createElement('div');
+        aiBubble.className = 'flex justify-start mb-3';
+        aiBubble.innerHTML = `<div class="bg-stone-100 text-stone-800 px-4 py-2 rounded-2xl max-w-xs text-sm">Thinking...</div>`;
+        if (chatContainer) chatContainer.appendChild(aiBubble);
+        if (chatContainer) chatContainer.scrollTop = chatContainer.scrollHeight;
+
+        try {
+          const reply = await fetchAiResponse(promptText, userProfile);
+          aiBubble.querySelector('div').textContent = reply;
+        } catch (err) {
+          console.error("AI Error:", err);
+          aiBubble.querySelector('div').textContent = "Sorry, I couldn't reach Rooted AI right now. Please try again!";
+        }
+        if (chatContainer) chatContainer.scrollTop = chatContainer.scrollHeight;
+      });
+    }
+  }, 1000);
+});
